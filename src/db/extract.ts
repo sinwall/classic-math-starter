@@ -190,9 +190,29 @@ function extractTEIMetadata(xmlString: string) {
 }
 
 /** 각 section의 image_names를 그 section_id로 시작하는 이미지 이름들로 채운다. */
-function rearrangeImageInfo(image_name_list: string[], metadata_TEI: SectionsData[]): void {
+function rearrangeImageInfo(
+  image_name_list: string[],
+  metadata_TEI: SectionsData[],
+  paragraphs_TEI: ParagraphsData[],
+): void {
   for (const section of metadata_TEI) {
-    section.image_names = image_name_list.filter((image_name) => image_name.startsWith(section.section_id)).join(";");
+    const sectionImageNames = image_name_list.filter((image_name) => image_name.startsWith(section.section_id));
+    section.image_names = sectionImageNames.join(";");
+
+    for (const [paragraph_no, image_name] of sectionImageNames.entries()) {
+      paragraphs_TEI.push({
+        book_title_id: section.book_title_id,
+        book_title_name: section.book_title_name,
+        author_id: section.author_id,
+        author_name: section.author_name,
+        section_id: section.section_id,
+        section_name: section.section_name,
+        paragraph_no,
+        layer_type_id: 'IMG',
+        layer_type_name: 'Image',
+        content: image_name,
+      });
+    }
   }
 }
 
@@ -503,12 +523,15 @@ async function extractFromSingleBook(book_title: string): Promise<{ metadata_TEI
     basic_data,
   } = extractTEIMetadata(mainXML);
 
-  const { ok: existsImageFolder, content: image_name_list} = await fetchGithubDir(GITHUB_ID, GITHUB_REPO, `${book_title}/images`);
+  const { ok: existsImageFolder, content: image_name_list_pre} = await fetchGithubDir(GITHUB_ID, GITHUB_REPO, `${book_title}/images`);
   if (existsImageFolder) {
+    const image_name_list = image_name_list_pre.filter((item) => (item.type === "file")).map(item => item.name);
     rearrangeImageInfo(
-      image_name_list.filter((item) => (item.type === "file")).map(item => item.name),
-      metadata_TEI
+      image_name_list,
+      metadata_TEI,
+      paragraphs_TEI,
     );
+
   }
   const { ok: existsModern, content: modernTeX } = await fetchGithubFile(GITHUB_ID, GITHUB_REPO, `${book_title}/modern.tex`);
   if (!existsModern) {
