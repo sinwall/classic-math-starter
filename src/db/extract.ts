@@ -5,7 +5,10 @@ import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import xpath from 'xpath';
 import pg, { type Client } from 'pg';
 import { fetchGithubFile, fetchGithubDir } from './github.ts';
-import type { SectionsData, ParagraphsData, BookRow } from '../utils/utils.ts';
+import {
+  TABLE_SPECS, BOOK_KEYS, SECTION_KEYS, PARAGRAPH_KEYS,
+  type TableName, type PgType, type SectionsData, type ParagraphsData, type BookRow,
+} from './tables.ts';
 
 const TEI_NS = "http://www.tei-c.org/ns/1.0";
 const XML_NS = "http://www.w3.org/XML/1998/namespace";
@@ -387,22 +390,6 @@ function writeTSV<K extends string>(rows: readonly Record<K, Column>[], keys: re
 // Neon(Postgres) 적재
 // ---------------------------------------------------------------------------
 
-const SECTION_KEYS = [
-  'book_title_id', 'book_title_name', 'author_id', 'author_name',
-  'section_id', 'section_name', 'has_layer_ELH', 'has_layer_KOR', 'has_layer_MAT',
-  'image_names'
-] as const satisfies readonly (keyof SectionsData)[];
-const PARAGRAPH_KEYS = [
-  'book_title_id', 'book_title_name', 'author_id', 'author_name',
-  'section_id', 'section_name', 'layer_type_id', 'layer_type_name', 'paragraph_no',
-  'content'
-] as const satisfies readonly (keyof ParagraphsData)[];
-
-const BOOK_KEYS = [
-  'author_id', 'author_name', 'book_title_id', 'book_title_name', 'default_section_id',
-  'public', 'available', 'complete',
-] as const satisfies readonly (keyof BookRow)[];
-
 /** meta.json 문자열을 검증해서 BookRow로 바꾼다. true/false는 smallint용 1/0으로 바꾼다. */
 function parseBookMeta(text: string, dirName: string): BookRow {
   const meta: unknown = JSON.parse(text);
@@ -435,31 +422,46 @@ function parseBookMeta(text: string, dirName: string): BookRow {
   };
 }
 
-type TableName = 'books' | 'sections' | 'paragraphs';
-type PgType = 'integer' | 'smallint' | 'text';
-
-// 테이블·열 이름은 SQL에서 파라미터로 넘길 수 없다. 그래서 여기 적힌 이름만 허용해서
-// 이름이 곧 SQL에 들어가도 안전하게 한다. 값은 아래에서 항상 파라미터($1, $2, ...)로만 넘긴다.
-// (schema.sql의 열 타입과 맞춰 둔다.)
-const TABLE_SPECS: Record<TableName, Record<string, PgType>> = {
-  // 세 테이블 모두 id는 GENERATED ALWAYS AS IDENTITY라서 적재할 때 넣지 않는다.
-  books: {
-    author_id: 'text', author_name: 'text', book_title_id: 'text', book_title_name: 'text',
-    default_section_id: 'text', public: 'smallint', available: 'smallint', complete: 'smallint',
-  },
-  sections: {
-    book_title_id: 'text', book_title_name: 'text',
-    author_id: 'text', author_name: 'text', section_id: 'text', section_name: 'text',
-    has_layer_ELH: 'smallint', has_layer_KOR: 'smallint', has_layer_MAT: 'smallint',
-    image_names: 'text',
-  },
-  paragraphs: {
-    book_title_id: 'text', book_title_name: 'text',
-    author_id: 'text', author_name: 'text', section_id: 'text', section_name: 'text',
-    layer_type_id: 'text', layer_type_name: 'text', paragraph_no: 'integer',
-    content: 'text',
-  },
-};
+/**
+ * 실제 DB의 texts 테이블 구조가 TABLE_SPECS와 같은지 확인한다. 다르면 오류로 멈춘다.
+ * schema.sql은 CREATE TABLE IF NOT EXISTS라서 이미 있는 테이블은 고쳐 주지 않는다.
+ * 그래서 DB가 예전 정의 그대로 남아 있으면 적재 도중에 엉뚱한 오류(예: id NOT NULL 위반)로 드러난다.
+ * 이를 적재 전에 알아보기 쉬운 메시지로 알려 준다.
+ */
+async function verifySchema(db: Client): Promise<void> {
+  const { rows } = await db.query<{
+    table_name: string; column_name: string; data_type: string; is_identity: string;
+  }>(
+    `SELECT table_name, column_name, data_type, is_identity
+       FROM information_schema.columns
+      WHERE table_schema = 'texts'`,
+  );
+  const problems: string[] = [];
+  for (const [tableName, spec] of Object.entries(TABLE_SPECS)) {
+    const actual = new Map(rows.filter((r) => r.table_name === tableName).map((r) => [r.column_name, r]));
+    if (actual.size === 0) {
+      problems.push(`texts.${tableName} 테이블이 없습니다.`);
+      continue;
+    }
+    if (actual.get('id')?.is_identity !== 'YES') {
+      problems.push(`texts.${tableName}.id가 GENERATED ALWAYS AS IDENTITY가 아닙니다.`);
+    }
+    const expected = new Map(Object.entries(spec).map(([key, type]) => [key.toLowerCase(), type]));
+    for (const [column, type] of expected) {
+      const found = actual.get(column);
+      if (!found) problems.push(`texts.${tableName}.${column} 열이 DB에 없습니다.`);
+      else if (found.data_type !== type) problems.push(`texts.${tableName}.${column}의 타입이 ${found.data_type}입니다(기대: ${type}).`);
+    }
+    for (const column of actual.keys()) {
+      if (column !== 'id' && !expected.has(column)) {
+        problems.push(`texts.${tableName}.${column} 열이 TABLE_SPECS(src/db/tables.ts)에 없습니다.`);
+      }
+    }
+  }
+  if (problems.length > 0) {
+    throw new Error(`DB 스키마가 src/db/tables.ts와 다릅니다. schema.sql을 반영했는지 확인하세요.\n- ${problems.join('\n- ')}`);
+  }
+}
 
 async function connectNeon(): Promise<Client> {
   const url = process.env.STORAGE_DATABASE_URL_UNPOOLED || process.env.STORAGE_DATABASE_URL;
@@ -484,7 +486,8 @@ async function writeNeon<K extends string>(
   keys: readonly K[],
   tableName: TableName,
 ): Promise<number> {
-  const spec = TABLE_SPECS[tableName];
+  // 테이블마다 다른 리터럴 타입을 열 이름 → PG 타입 맵으로 넓힌다. (키는 아래에서 런타임에 검사한다.)
+  const spec: Readonly<Record<string, PgType>> = TABLE_SPECS[tableName];
   if (!spec) throw new Error(`알 수 없는 테이블: ${tableName}`);
   for (const key of keys) {
     if (!(key in spec)) throw new Error(`${tableName} 테이블에 없는 열: ${key}`);
@@ -602,6 +605,7 @@ async function main(): Promise<number> {
 
   const db = await connectNeon();
   try {
+    await verifySchema(db);
     await db.query('BEGIN');
     await db.query('SET LOCAL search_path TO texts')
     await db.query('DELETE FROM paragraphs');
