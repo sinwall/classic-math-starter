@@ -213,7 +213,7 @@ function rearrangeImageInfo(
         paragraph_no,
         layer_type_id: 'IMG',
         layer_type_name: 'Image',
-        content: image_name,
+        content: `${section.book_title_id}/images/${image_name}`,
       });
     }
   }
