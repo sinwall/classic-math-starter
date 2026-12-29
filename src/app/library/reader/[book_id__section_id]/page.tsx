@@ -17,22 +17,23 @@ export default async function Home(
     // read and parse book_id and section_id from params
     let [book_id, section_id, ..._]: string[] = params.book_id__section_id.split('__');
     // query neon db once to get (1) sections in the same book, from which author name, book name, section name are read,
-    // and (2) paragraphs in the selected section. If section_id is empty, the first section of the book is selected.
+    // and (2) paragraphs in the selected section. If section_id is empty, the book's default section (texts.books.default_section_id) is selected.
     // json_agg returns NULL (not []) when there is no row.
     const [fetched] = await query<{sections: SectionsData[] | null, paragraphs: ParagraphsData[] | null}>(
         `WITH s AS (
              SELECT *
              FROM texts.sections
              WHERE book_title_id = $1
-         ),
-         target AS (
-             SELECT COALESCE(NULLIF($2::text, ''), (SELECT section_id FROM s ORDER BY id LIMIT 1)) AS section_id
          )
          SELECT
              (SELECT json_agg(s ORDER BY s.id) FROM s) AS sections,
              (SELECT json_agg(p ORDER BY p.id)
               FROM texts.paragraphs p
-              WHERE p.book_title_id = $1 AND p.section_id = (SELECT section_id FROM target)) AS paragraphs`,
+              WHERE p.book_title_id = $1
+                AND p.section_id = COALESCE(
+                    NULLIF($2::text, ''),
+                    (SELECT default_section_id FROM texts.books WHERE book_title_id = $1)
+                )) AS paragraphs`,
         [book_id, section_id]
     );
     const section_rows: SectionsData[] = fetched.sections ?? [];
