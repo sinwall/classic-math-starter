@@ -37,7 +37,7 @@ export default (props: Props) => {
             <DiagramViewer 
                 book={props.book}
                 section={props.section}
-                dgm_authors={props.dgm_authors} 
+                dgm_authors={props.dgm_authors}
             />
         </div>
         <div style={{boxSizing: "border-box", width: "75%"}}>

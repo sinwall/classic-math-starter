@@ -49,8 +49,18 @@ export default async function Home(
         name: row_selected.section_name
     }
     const sections: IdName[] = section_rows.map(row => ({id: row.section_id, name: row.section_name}));
-    const dgm_authors: string[] = row_selected.image_names.split(';').filter(name => name !== '').map(name => name.slice(name.indexOf('_') + 1).replace(/\.png$/, ''));
-    const paragraph_rows: ParagraphsData[] = fetched.paragraphs ?? [];
+    // 이미지 정보도 texts.paragraphs에 layer_type_id 'IMG'인 행으로 들어 있다. (content: '{book}/images/{section}_{author}.png')
+    // 이미지 행은 다이어그램 작성자 목록을 만드는 데만 쓰고, 본문 레이어에서는 뺀다.
+    const all_paragraph_rows: ParagraphsData[] = fetched.paragraphs ?? [];
+    const dgm_authors: string[] = all_paragraph_rows
+        .filter(row => row.layer_type_id === 'IMG')
+        .map(row => {
+            // return row.content;
+            const file_name = row.content.split('/').pop() ?? '';
+            return file_name.slice(file_name.indexOf('_') + 1).replace(/\.png$/, '');
+        })
+        ;
+    const paragraph_rows: ParagraphsData[] = all_paragraph_rows.filter(row => row.layer_type_id !== 'IMG');
 
     // layer_type_id and layer_type_name pairs, in order of first appearance
     const layer_types: IdName[] = [];

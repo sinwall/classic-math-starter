@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import xpath from 'xpath';
 import pg, { type Client } from 'pg';
-import { fetchGithubFile, fetchGithubDir } from './github.ts';
+import { GITHUB_ID, GITHUB_REPO, fetchGithubFile, fetchGithubDir } from './github.ts';
 import {
   TABLE_SPECS, BOOK_KEYS, SECTION_KEYS, PARAGRAPH_KEYS,
   type TableName, type PgType, type SectionsData, type ParagraphsData, type BookRow,
@@ -12,8 +12,6 @@ import {
 
 const TEI_NS = "http://www.tei-c.org/ns/1.0";
 const XML_NS = "http://www.w3.org/XML/1998/namespace";
-const GITHUB_ID = "sinwall";
-const GITHUB_REPO = "classics_in_mathematics_texts";
 
 type Column = string | number;
 

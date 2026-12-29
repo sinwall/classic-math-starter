@@ -78,7 +78,7 @@ export default (props: Props) => {
                 } else if (layer_idx[0] === 1) {
                     return <>{props.dgm_authors.map((dgm_author, idx) => (
                         <div key={idx} style={{boxSizing: "border-box", width: "100%", position: "relative"}}>
-                            <Image src={`/diagrams/${props.book.id}/${props.section.id}__${dgm_author}.png`} alt={`${dgm_author}'s diagram`} width={0} height={0} style={{objectFit: "contain", width:"100%", height:"auto"}} sizes={"100vw"}/>
+                            <Image src={`/api/diagrams/${props.book.id}/${props.section.id}_${dgm_author}.png`} alt={`${dgm_author}'s diagram`} width={0} height={0} style={{objectFit: "contain", width:"100%", height:"auto"}} sizes={"100vw"}/>
                             <div style={{textAlign: "center"}}>{dgm_author}'s diagram</div>
                         </div>
                     ))}</>

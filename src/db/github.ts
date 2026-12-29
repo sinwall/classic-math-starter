@@ -5,6 +5,10 @@ if (!TOKEN) {
   throw new Error("No github token found.");
 }
 
+// 텍스트·이미지 원본이 있는 private 저장소
+const GITHUB_ID = "sinwall";
+const GITHUB_REPO = "classics_in_mathematics_texts";
+
 interface GithubDirEntry {
   name: string;
   type: string;
@@ -13,6 +17,13 @@ interface GithubDirEntry {
 interface FetchFileResult {
   ok: boolean;
   content: string;
+}
+
+interface FetchImageResult {
+  ok: boolean;
+  /** 응답 상태 코드. 호출하는 쪽에서 "없음(404)"과 "GitHub 쪽 오류"를 구분하는 데 쓴다. */
+  status: number;
+  content: ArrayBuffer;
 }
 
 interface FetchDirResult {
@@ -52,6 +63,20 @@ async function fetchGithubFile(user: string, repo: string, path: string): Promis
   }
 }
 
+/**
+ * 저장소의 이미지(바이너리) 파일을 받아 온다.
+ * fetchGithubFile은 res.text()로 읽어서 바이너리가 깨지므로 arrayBuffer()로 따로 읽는다.
+ * 실패해도 예외 대신 ok: false로 알린다. (네트워크 오류는 fetch가 던지는 예외 그대로다.)
+ */
+async function fetchGithubImage(user: string, repo: string, path: string): Promise<FetchImageResult> {
+  const res = await fetchContents(user, repo, path);
+  if (res.ok) {
+    return { ok: true, status: res.status, content: await res.arrayBuffer() };
+  } else {
+    return { ok: false, status: res.status, content: new ArrayBuffer(0) };
+  }
+}
+
 async function fetchGithubDir(user: string, repo: string, path: string): Promise<FetchDirResult> {
   const res = await fetchContents(user, repo, path);
   if (res.ok) {
@@ -66,9 +91,13 @@ async function fetchGithubDir(user: string, repo: string, path: string): Promise
 }
 
 export {
+  GITHUB_ID,
+  GITHUB_REPO,
   fetchGithubFile,
+  fetchGithubImage,
   fetchGithubDir,
   type GithubDirEntry,
   type FetchFileResult,
+  type FetchImageResult,
   type FetchDirResult,
 };
